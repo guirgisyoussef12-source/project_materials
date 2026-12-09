@@ -1,138 +1,58 @@
-"""Strain-gauge analysis: Young's modulus from load/strain points, then material guess.
-
-Setup assumed (the one in the project poster): a cantilever beam clamped at one end,
-weights hung at the free end, one strain gauge glued on the top face.
-
-    bending stress at the gauge:   sigma = 6 * F * L / (b * h^2)
-    Young's modulus:               E = sigma / strain   (slope of the sigma-strain line)
-
-Units: F in newtons, L / b / h in mm  ->  sigma in MPa.  strain in micro-strain (ue).
-Plain Python only, no numpy needed.
-"""
+"""Math for the strain-gauge test. No Django here, so it is easy to test."""
 import math
 
-from .models import Material
+
+def mean(values):
+    return sum(values) / len(values)
 
 
-class AnalysisError(ValueError):
-    """Raised with a readable message when the data cannot be analysed."""
+def compute_delta(readings, baseline_seconds=2.0, final_seconds=2.0):
+    """Change in the sensor reading caused by the weight.
 
-
-def _clean_points(points):
-    cleaned = []
-    for item in points:
-        try:
-            load, strain = float(item[0]), float(item[1])
-        except (TypeError, ValueError, IndexError):
-            raise AnalysisError("Each reading must be [load_N, strain_ue].")
-        if not (math.isfinite(load) and math.isfinite(strain)):
-            raise AnalysisError("Readings contain NaN or infinite values.")
-        cleaned.append((load, strain))
-    return cleaned
-
-
-def fit_youngs_modulus(points, width_mm, thickness_mm, arm_length_mm):
-    """Least-squares line through (strain, stress); its slope is Young's modulus."""
-    width_mm, thickness_mm, arm_length_mm = (
-        float(width_mm), float(thickness_mm), float(arm_length_mm)
-    )
-    if min(width_mm, thickness_mm, arm_length_mm) <= 0:
-        raise AnalysisError("Width, thickness and arm length must be positive.")
-
-    pts = _clean_points(points)
-    if len(pts) < 3:
-        raise AnalysisError("Record at least 3 load steps.")
-    if len({round(load, 6) for load, _ in pts}) < 3:
-        raise AnalysisError("Use at least 3 different loads.")
-
-    stress_factor = 6.0 * arm_length_mm / (width_mm * thickness_mm ** 2)  # MPa per newton
-    xs = [strain for _, strain in pts]                       # micro-strain
-    ys = [load * stress_factor for load, _ in pts]           # MPa
-
-    # A gauge on the compression side reads negative: flip so strain grows with load.
-    flipped = sum(x * y for x, y in zip(xs, ys)) < 0
-    if flipped:
-        xs = [-x for x in xs]
-
-    n = len(xs)
-    mean_x, mean_y = sum(xs) / n, sum(ys) / n
-    sxx = sum((x - mean_x) ** 2 for x in xs)
-    if sxx == 0:
-        raise AnalysisError("Strain did not change between steps. Check the gauge wiring.")
-    sxy = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
-    slope = sxy / sxx                       # MPa per micro-strain
-    intercept = mean_y - slope * mean_x
-    if slope <= 0:
-        raise AnalysisError("Strain does not increase with load. Check the gauge wiring.")
-
-    residuals = [y - (slope * x + intercept) for x, y in zip(xs, ys)]
-    ss_res = sum(r * r for r in residuals)
-    ss_tot = sum((y - mean_y) ** 2 for y in ys)
-    r_squared = 1 - ss_res / ss_tot if ss_tot else 1.0
-    slope_error = math.sqrt(ss_res / (n - 2) / sxx) if n > 2 else 0.0
-
-    # MPa per micro-strain -> GPa:  x 1e6 (ue -> strain) / 1e3 (MPa -> GPa)
-    to_gpa = 1e3
-    return {
-        "modulus_gpa": slope * to_gpa,
-        "modulus_error_gpa": slope_error * to_gpa,
-        "r_squared": r_squared,
-        "intercept_mpa": intercept,
-        "max_stress_mpa": max(ys),
-        "max_strain_ue": max(xs),
-        "strain_sign_flipped": flipped,
-        "points": [{"strain": x, "stress": y} for x, y in zip(xs, ys)],
-    }
-
-
-def predict_material(modulus_gpa):
-    """Compare the measured modulus with the Material table (SQLite) and rank the matches.
-
-    Each material is a log-normal "bell" around its typical modulus; the width comes from its
-    min/max range. Confidence is high only when the match is close AND clearly better than
-    the other materials.
+    readings: list of [time_seconds, value].
+    baseline = average of the first `baseline_seconds` (no weight yet).
+    final    = average of the last `final_seconds` (weight hanging, signal settled).
+    Returns (baseline, final, delta) or None if there is not enough data.
     """
-    candidates = []
-    for material in Material.objects.exclude(youngs_modulus_gpa__isnull=True):
-        nominal = material.youngs_modulus_gpa
-        if nominal <= 0:
-            continue
-        low, high = material.modulus_min_gpa, material.modulus_max_gpa
-        if low and high and high > low > 0:
-            sigma = max(math.log(high / low) / 4.0, 0.08)
-        else:
-            sigma = 0.25
-        z = math.log(modulus_gpa / nominal) / sigma
-        candidates.append({
-            "name": material.name,
-            "modulus_gpa": nominal,
-            "score": math.exp(-0.5 * z * z),
-        })
-
-    if not candidates:
-        return {"name": None, "confidence": None, "closest": None, "ranking": []}
-
-    candidates.sort(key=lambda c: c["score"], reverse=True)
-    total = sum(c["score"] for c in candidates)
-    best = candidates[0]
-    confidence = 100 * best["score"] * (best["score"] / total) if total else 0.0
-
-    ranking = [
-        {"name": c["name"], "modulus_gpa": c["modulus_gpa"],
-         "share": round(100 * c["score"] / total, 1) if total else 0.0}
-        for c in candidates[:3]
-    ]
-    matched = best["score"] >= 0.05   # within about 2.4 standard deviations
-    return {
-        "name": best["name"] if matched else None,
-        "confidence": round(confidence, 1) if matched else None,
-        "closest": best["name"],
-        "ranking": ranking,
-    }
+    if len(readings) < 10:
+        return None
+    end = readings[-1][0]
+    first = [v for t, v in readings if t <= readings[0][0] + baseline_seconds]
+    last = [v for t, v in readings if t >= end - final_seconds]
+    if not first or not last:
+        return None
+    baseline, final = mean(first), mean(last)
+    return baseline, final, final - baseline
 
 
-def analyze(points, width_mm, thickness_mm, arm_length_mm):
-    """Fit + prediction in one dict (used by both the preview and the save endpoints)."""
-    fit = fit_youngs_modulus(points, width_mm, thickness_mm, arm_length_mm)
-    fit["prediction"] = predict_material(fit["modulus_gpa"])
-    return fit
+def estimate_modulus(delta, weight_g, ref_delta, ref_weight_g, ref_modulus_gpa):
+    """Young's modulus of the sample, compared with a reference test.
+
+    Same strip size and same position => strain is proportional to load / E.
+    So: E = E_ref * (ref_delta / ref_weight) / (delta / weight).
+    """
+    if not delta or not weight_g or not ref_delta or not ref_weight_g:
+        return None
+    per_gram = abs(delta) / weight_g
+    ref_per_gram = abs(ref_delta) / ref_weight_g
+    if per_gram == 0:
+        return None
+    return ref_modulus_gpa * ref_per_gram / per_gram
+
+
+def closest_material(modulus_gpa, materials):
+    """Pick the material with the nearest Young's modulus.
+
+    materials: iterable of objects with .name and .youngs_modulus_gpa.
+    Returns (material, similarity 0-100) or (None, 0).
+    The similarity is a simple score: 100 when equal, lower as the gap grows.
+    """
+    best, best_gap = None, None
+    for m in materials:
+        if m.youngs_modulus_gpa:
+            gap = abs(math.log(modulus_gpa / m.youngs_modulus_gpa))
+            if best_gap is None or gap < best_gap:
+                best, best_gap = m, gap
+    if best is None:
+        return None, 0
+    return best, round(100 * math.exp(-best_gap / 0.3))

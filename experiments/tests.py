@@ -81,3 +81,43 @@ class ApiTests(TestCase):
         data = self.client.get("/api/experiments/").json()
         self.assertEqual(data["total"], 1)
         self.assertEqual(data["experiments"][0]["material"], "Steel")
+
+class StrainGaugeTests(TestCase):
+    """Tests for the strain-gauge math and /api/measure/."""
+
+    def setUp(self):
+        """Materials with known Young's modulus (GPa)."""
+        for name, e in [("Aluminum", 69), ("Steel", 200), ("Copper", 117), ("Acrylic", 3)]:
+            Material.objects.create(name=name, youngs_modulus_gpa=e)
+
+    def post(self, **body):
+        import json
+        body.setdefault("source", "simulation")
+        return self.client.post("/api/measure/", json.dumps(body), content_type="application/json")
+
+    def test_delta_and_modulus_math(self):
+        from . import analysis
+        readings = [[i / 10, 400 if i < 30 else 480] for i in range(100)]
+        _, _, delta = analysis.compute_delta(readings)
+        self.assertAlmostEqual(delta, 80)
+        # Half the reading change under the same weight = twice the stiffness.
+        self.assertAlmostEqual(analysis.estimate_modulus(40, 100, 80, 100, 69), 138)
+
+    def test_reference_then_unknown_steel(self):
+        al = self.post(material="Aluminum", weight_g=100, is_reference=True)
+        self.assertEqual(al.status_code, 201)
+        res = self.post(material="Steel", weight_g=100)
+        self.assertEqual(res.status_code, 201)
+        body = res.json()
+        self.assertEqual(body["predicted_material"], "Steel")
+        self.assertAlmostEqual(body["youngs_modulus_gpa"], 200, delta=30)
+
+    def test_no_reference_yet(self):
+        body = self.post(material="Steel", weight_g=100).json()
+        self.assertTrue(body["needs_reference"])
+        self.assertIsNone(body["youngs_modulus_gpa"])
+
+    def test_bad_input_and_missing_port(self):
+        self.assertEqual(self.post(duration=10).status_code, 400)  # no weight_g
+        res = self.post(source="hardware", weight_g=100)  # no Arduino here
+        self.assertEqual(res.status_code, 503)

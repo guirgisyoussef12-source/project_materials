@@ -1,4 +1,3 @@
-
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
 :root {
@@ -238,7 +237,7 @@ h1 { margin-bottom: 7px; font-size: 28px; }
 .chart-footer strong { color: var(--text); margin-left: 7px; font-size: 11px; }
 
 .controls-panel label { display: block; margin: 17px 0 8px; font-size: 11px; font-weight: 600; }
-.controls-panel select {
+.controls-panel select, .controls-panel input[type="number"] {
     width: 100%;
     padding: 12px;
     border: 1px solid #e1e6ef;
@@ -247,7 +246,7 @@ h1 { margin-bottom: 7px; font-size: 28px; }
     color: var(--text);
     background: white;
 }
-.controls-panel select:focus { border-color: var(--accent); }
+.controls-panel select:focus, .controls-panel input[type="number"]:focus { border-color: var(--accent); }
 .setup-icon { color: var(--accent); font-size: 18px; }
 .control-divider { margin: 23px 0 17px; border-top: 1px solid var(--border); }
 .control-actions { display: flex; align-items: center; gap: 8px; }
@@ -338,33 +337,5 @@ tbody tr:last-child td { border-bottom: 0; }
     .footer { align-items: flex-start; line-height: 1.8; }
 }
 
-/* ---- strain gauge additions ---- */
-.controls-panel input[type="number"] {
-    width: 100%;
-    padding: 10px 11px;
-    border: 1px solid #e1e6ef;
-    border-radius: 8px;
-    outline: none;
-    color: var(--text);
-    background: white;
-    font: inherit;
-}
-.controls-panel input[type="number"]:focus { border-color: var(--accent); }
-.controls-panel .wide-input { font-size: 16px; font-weight: 600; }
-.source-actions { margin-bottom: 4px; }
-.source-actions .btn-primary { flex: 1; }
-.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.field { min-width: 0; }
-.field span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 10px; }
-.field-wide { margin-top: 10px; }
-.btn-grow { flex: 1; }
-.step-actions { margin-top: 14px; }
-.step-actions .btn-primary { width: 100%; }
-.steps-table { max-height: 190px; overflow-y: auto; margin-top: 16px; border: 1px solid var(--border); border-radius: 9px; }
-.steps-table th { position: sticky; top: 0; }
-.steps-table td { padding: 9px 13px; }
-.btn-x { border: 0; background: none; color: #a61313; font-size: 16px; line-height: 1; padding: 0 4px; }
-.fit-line { background: var(--green); margin-left: 8px; }
-.ranking { list-style: none; margin: 16px 0 0; padding: 0; font-size: 11px; color: #586278; }
-.ranking li { padding: 7px 0; border-top: 1px solid var(--border); }
-.ranking li:first-child { border-top: 0; }
+.controls-panel .check-row { display: flex; align-items: center; gap: 8px; font-weight: 500; line-height: 1.4; }
+.controls-panel .check-row input { width: auto; }

@@ -2,18 +2,13 @@ from django.db import models
 
 
 class Material(models.Model):
-    """A reference material (Aluminum, Steel, ...). Its Young's modulus is what we compare against."""
+    """A material we test (Aluminum, Steel, ...). Added from the admin page."""
 
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
     youngs_modulus_gpa = models.FloatField(
-        null=True, blank=True, help_text="Typical Young's modulus (GPa)"
-    )
-    modulus_min_gpa = models.FloatField(
-        null=True, blank=True, help_text="Lowest realistic value (GPa)"
-    )
-    modulus_max_gpa = models.FloatField(
-        null=True, blank=True, help_text="Highest realistic value (GPa)"
+        null=True, blank=True,
+        help_text="Known Young's modulus in GPa (e.g. Aluminum = 69). Used to guess materials.",
     )
 
     class Meta:
@@ -25,7 +20,7 @@ class Material(models.Model):
 
 
 class Experiment(models.Model):
-    """One test: a beam loaded step by step, with the strain measured at each step."""
+    """One test run, with its raw readings."""
 
     SOURCE_CHOICES = [
         ("simulation", "Simulation"),
@@ -39,18 +34,18 @@ class Experiment(models.Model):
     )
     source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default="simulation")
     created_at = models.DateTimeField(auto_now_add=True)
-
-    # Beam geometry (cantilever, load at the free end, gauge on the top face).
-    width_mm = models.FloatField(default=25.0, help_text="Beam width b (mm)")
-    thickness_mm = models.FloatField(default=3.0, help_text="Beam thickness h (mm)")
-    arm_length_mm = models.FloatField(
-        default=150.0, help_text="Distance from the load to the strain gauge L (mm)"
-    )
-    gauge_factor = models.FloatField(default=2.0)
-
-    # List of [load_newtons, strain_microstrain] pairs, one per load step.
+    duration = models.FloatField(help_text="Seconds")
+    sample_rate = models.PositiveIntegerField(help_text="Hz")
+    # List of [time_seconds, value] pairs.
     readings = models.JSONField(default=list)
     notes = models.TextField(blank=True)
+    weight_g = models.FloatField(
+        null=True, blank=True, help_text="Hanging weight in grams (strain-gauge test)"
+    )
+    is_reference = models.BooleanField(
+        default=False,
+        help_text="Reference test (a known material, e.g. Aluminum) used to calibrate the others.",
+    )
 
     class Meta:
         ordering = ["-created_at"]
@@ -71,16 +66,22 @@ class Result(models.Model):
     experiment = models.OneToOneField(
         Experiment, on_delete=models.CASCADE, related_name="result"
     )
-    youngs_modulus_gpa = models.FloatField(null=True, blank=True)
-    modulus_error_gpa = models.FloatField(null=True, blank=True, help_text="Standard error")
-    r_squared = models.FloatField(null=True, blank=True)
-    max_stress_mpa = models.FloatField(null=True, blank=True)
-    max_strain_ue = models.FloatField(null=True, blank=True)
+    peak_amplitude = models.FloatField()
+    decay_rate = models.FloatField(null=True, blank=True)
+    damping_ratio = models.FloatField(null=True, blank=True)
+    frequency = models.FloatField(null=True, blank=True)
+    settling_time = models.FloatField(null=True, blank=True)
     predicted_material = models.ForeignKey(
         Material, null=True, blank=True,
         on_delete=models.SET_NULL, related_name="+",
     )
     confidence = models.FloatField(null=True, blank=True, help_text="0-100")
+    delta = models.FloatField(
+        null=True, blank=True, help_text="Sensor change caused by the weight (ADC counts)"
+    )
+    youngs_modulus_gpa = models.FloatField(
+        null=True, blank=True, help_text="Estimated Young's modulus in GPa"
+    )
 
     def __str__(self):
         """Text shown in the admin page."""

@@ -126,3 +126,8 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+
+# Arduino (change COM3 to the port shown in Arduino IDE > Tools > Port)
+ARDUINO_PORT = "COM3"
+ARDUINO_BAUD = 115200
