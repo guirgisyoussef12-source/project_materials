@@ -128,6 +128,6 @@ MAILERS = {
 }
 
 
-# Arduino (change COM3 to the port shown in Arduino IDE > Tools > Port)
-ARDUINO_PORT = "COM3"
+# Arduino (change COM5 to the port shown in Arduino IDE > Tools > Port)
+ARDUINO_PORT = "COM5"
 ARDUINO_BAUD = 115200
