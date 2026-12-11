@@ -2,7 +2,7 @@ from django.db import models
 
 
 class Material(models.Model):
-    """A material we test (Aluminum, Steel, ...). Added from the admin page."""
+    """A damping layer on the strip (Tape, Rubber, ...). Added from the admin page."""
 
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
@@ -23,7 +23,7 @@ class Experiment(models.Model):
         ("hardware", "Hardware (Arduino)"),
     ]
 
-    # Null = "Unknown material" (the one we want the system to predict).
+    # The damping layer used in this test.
     material = models.ForeignKey(
         Material, null=True, blank=True,
         on_delete=models.SET_NULL, related_name="experiments",
@@ -60,12 +60,6 @@ class Result(models.Model):
     damping_ratio = models.FloatField(null=True, blank=True)
     frequency = models.FloatField(null=True, blank=True)
     settling_time = models.FloatField(null=True, blank=True)
-    predicted_material = models.ForeignKey(
-        Material, null=True, blank=True,
-        on_delete=models.SET_NULL, related_name="+",
-    )
-    confidence = models.FloatField(null=True, blank=True, help_text="0-100")
-
     def __str__(self):
         """Text shown in the admin page."""
         return f"Result for {self.experiment}"

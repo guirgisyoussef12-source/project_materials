@@ -37,8 +37,6 @@ class ApiTests(TestCase):
             "readings": [[0.0, 4.0], [0.01, 3.9], [0.02, 3.7]],
             "metrics": {"peak": 4.0, "decay_rate": 0.12,
                         "damping_ratio": 0.004, "settling_time": 33.3},
-            "predicted_material": "Steel",
-            "confidence": 91,
         }
 
     def post(self, payload):
@@ -59,7 +57,6 @@ class ApiTests(TestCase):
         exp = Experiment.objects.get()
         self.assertEqual(exp.material, self.steel)
         self.assertEqual(exp.result.decay_rate, 0.12)
-        self.assertEqual(exp.result.predicted_material, self.steel)
 
     def test_save_unknown_material_and_nan_metrics(self):
         """No material and missing numbers are accepted."""
@@ -81,3 +78,13 @@ class ApiTests(TestCase):
         data = self.client.get("/api/experiments/").json()
         self.assertEqual(data["total"], 1)
         self.assertEqual(data["experiments"][0]["material"], "Steel")
+
+    def test_comparison_separates_sources(self):
+        """Simulation and hardware averages are not mixed."""
+        self.post(self.payload)
+        self.payload["source"] = "hardware"
+        self.payload["metrics"]["damping_ratio"] = 0.02
+        self.post(self.payload)
+        data = self.client.get("/api/experiments/").json()["comparison"]
+        self.assertEqual(data["simulation"][0]["damping_ratio"], 0.004)
+        self.assertEqual(data["hardware"][0]["damping_ratio"], 0.02)
