@@ -1,3 +1,33 @@
+// Average every N readings. Mains hum (50 Hz) repeats every 4 readings at
+// 200 readings/second, so a 4-point average removes most of it.
+function smoothSignal(samples, size = 4) {
+    const out = [];
+    let sum = 0;
+    for (let i = 0; i < samples.length; i++) {
+        sum += samples[i].value;
+        if (i >= size) sum -= samples[i - size].value;
+        if (i >= size - 1) out.push({ time: samples[i].time, value: sum / size });
+    }
+    return out;
+}
+
+// Replace each reading by the middle value of itself and its 4 neighbours.
+// This removes single-reading spikes without blurring the real vibration.
+function medianFilter(samples, size = 5) {
+    const half = Math.floor(size / 2);
+    const out = [];
+    for (let i = half; i < samples.length - half; i++) {
+        const window = samples.slice(i - half, i + half + 1).map(s => s.value).sort((a, b) => a - b);
+        out.push({ time: samples[i].time, value: window[half] });
+    }
+    return out;
+}
+
+// Spike removal first, then the 4-point average for the 50 Hz hum.
+function cleanSignal(samples) {
+    return smoothSignal(medianFilter(samples));
+}
+
 // Damping analysis. No page code here, so it can be tested on its own.
 // samples: list of {time (seconds), value}
 function analyzeSignal(samples) {
@@ -70,4 +100,4 @@ function analyzeSignal(samples) {
     };
 }
 
-if (typeof module !== "undefined") module.exports = { analyzeSignal };
+if (typeof module !== "undefined") module.exports = { analyzeSignal, smoothSignal, medianFilter, cleanSignal };

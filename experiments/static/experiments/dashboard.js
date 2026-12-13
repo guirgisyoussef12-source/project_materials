@@ -196,8 +196,9 @@ function update() {
 }
 
 function drawChart() {
-    chart.data.labels = readings.map(r => r.time.toFixed(2));
-    chart.data.datasets[0].data = readings.map(r => r.value);
+    const shown = source === "hardware" ? cleanSignal(readings) : readings;
+    chart.data.labels = shown.map(r => r.time.toFixed(2));
+    chart.data.datasets[0].data = shown.map(r => r.value);
     chart.update("none");
     $("elapsed-time").textContent = `${elapsed.toFixed(2)} s`;
     $("data-points").textContent = readings.length;
@@ -217,7 +218,8 @@ function finishTest(status = "Completed") {
         message.textContent = "No data arrived. Check the Arduino sketch and wiring.";
         return;
     }
-    const metrics = analyzeSignal(readings);
+    // Hardware readings contain mains hum, so smooth them before analysis.
+    const metrics = analyzeSignal(source === "hardware" ? cleanSignal(readings) : readings);
     if (!metrics) {
         message.textContent = "No clear vibration found. Not saved. Pluck harder and try again.";
         return;
