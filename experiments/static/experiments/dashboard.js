@@ -196,7 +196,7 @@ function update() {
 }
 
 function drawChart() {
-    const shown = source === "hardware" ? smoothSignal(readings) : readings;
+    const shown = source === "hardware" ? cleanSignal(readings) : readings;
     chart.data.labels = shown.map(r => r.time.toFixed(2));
     chart.data.datasets[0].data = shown.map(r => r.value);
     chart.update("none");
@@ -219,7 +219,7 @@ function finishTest(status = "Completed") {
         return;
     }
     // Hardware readings contain mains hum, so smooth them before analysis.
-    const metrics = analyzeSignal(source === "hardware" ? smoothSignal(readings) : readings);
+    const metrics = analyzeSignal(source === "hardware" ? cleanSignal(readings) : readings);
     if (!metrics) {
         message.textContent = "No clear vibration found. Not saved. Pluck harder and try again.";
         return;
