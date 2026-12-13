@@ -1,3 +1,16 @@
+// Average every N readings. Mains hum (50 Hz) repeats every 4 readings at
+// 200 readings/second, so a 4-point average removes most of it.
+function smoothSignal(samples, size = 4) {
+    const out = [];
+    let sum = 0;
+    for (let i = 0; i < samples.length; i++) {
+        sum += samples[i].value;
+        if (i >= size) sum -= samples[i - size].value;
+        if (i >= size - 1) out.push({ time: samples[i].time, value: sum / size });
+    }
+    return out;
+}
+
 // Damping analysis. No page code here, so it can be tested on its own.
 // samples: list of {time (seconds), value}
 function analyzeSignal(samples) {
@@ -70,4 +83,4 @@ function analyzeSignal(samples) {
     };
 }
 
-if (typeof module !== "undefined") module.exports = { analyzeSignal };
+if (typeof module !== "undefined") module.exports = { analyzeSignal, smoothSignal };
