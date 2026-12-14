@@ -210,8 +210,12 @@ function finishTest(status = "Completed") {
     clearInterval(timer);
     timer = null;
     setControls(false);
-    setStatus(status, status === "Completed" ? "Test finished" : "Stopped, not saved");
-    if (status !== "Completed") return;
+    setStatus(status, status === "Completed" ? "Test finished" : "Stopped, saved");
+    if (status !== "Completed") {
+        // Stopped early: still keep whatever was recorded.
+        if (readings.length) saveHistory({});
+        return;
+    }
 
     const message = $("interpretation").querySelector("p");
     if (!readings.length) {
@@ -221,7 +225,8 @@ function finishTest(status = "Completed") {
     // Hardware readings contain mains hum, so smooth them before analysis.
     const metrics = analyzeSignal(source === "hardware" ? cleanSignal(readings) : readings);
     if (!metrics) {
-        message.textContent = "No clear vibration found. Not saved. Pluck harder and try again.";
+        message.textContent = "No clear vibration found, so the numbers are empty. The raw readings were saved anyway.";
+        saveHistory({});
         return;
     }
     $("peak-value").textContent = metrics.peak.toFixed(1);
